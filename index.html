@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0b7185"><title>Meteran Air</title>
+<style>
+:root{--blue:#0b7185;--dark:#124653;--bg:#f1f6f8;--muted:#637780;--line:#dce7eb;--white:#fff;--red:#b42318}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Arial, sans-serif;color:#18343d}
+header{background:linear-gradient(135deg,#075d70,#1595a6);color:white;padding:25px 18px 28px;border-radius:0 0 24px 24px}
+header h1{font-size:23px;margin:0 0 5px}header p{margin:0;opacity:.88;font-size:13px}
+main{max-width:650px;margin:auto;padding:15px}
+.card{background:white;border-radius:17px;padding:16px;margin:0 0 14px;box-shadow:0 3px 14px #153c4a0c}
+.card h2{font-size:16px;margin:0 0 13px;color:var(--dark)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#eaf5f7;border-radius:13px;padding:13px;min-width:0}
+.stat small{display:block;color:var(--muted);font-size:11px;margin-bottom:7px}
+.stat strong{font-size:20px;overflow-wrap:anywhere;color:#075d70}
+.stat span{font-size:11px;color:var(--muted)}
+label{display:block;font-size:12px;font-weight:bold;color:#46616a;margin:10px 0 6px}
+input{width:100%;border:1px solid #cbdde2;border-radius:10px;padding:12px;font-size:16px;background:#fff;color:#173943}
+button{border:0;border-radius:10px;padding:12px 14px;font-weight:bold;font-size:14px;cursor:pointer}
+.primary{background:var(--blue);color:white;width:100%;margin-top:13px}
+.secondary{background:#e7f2f4;color:#075d70}
+.danger{background:#fff0ef;color:var(--red)}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}
+.note{font-size:12px;color:var(--muted);line-height:1.5;margin:9px 0 0}
+.entry{border-top:1px solid var(--line);padding:12px 0;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.entry:first-child{border-top:0}.entry strong{display:block;font-size:15px}.entry small{color:var(--muted);font-size:11px}
+.entry .right{text-align:right;white-space:nowrap}.entry .right b{color:#087b8d}
+.actions{display:flex;gap:6px;margin-top:7px;justify-content:flex-end}.actions button{font-size:11px;padding:7px 9px}
+.empty{text-align:center;color:var(--muted);font-size:13px;padding:18px 5px}
+.hidden{display:none!important}
+footer{text-align:center;color:#83949a;font-size:11px;padding:5px 0 22px}
+</style></head>
+<body>
+<header><h1>💧 Meteran Air</h1><p>Pencatatan angka meteran dan pemakaian air</p></header>
+<main>
+<section class="card">
+<h2>Ringkasan meteran</h2>
+<div class="stats">
+<div class="stat"><small>ANGKA AWAL</small><strong id="firstVal">—</strong><span id="firstDate">Belum dicatat</span></div>
+<div class="stat"><small>ANGKA TERAKHIR</small><strong id="lastVal">—</strong><span id="lastDate">Belum dicatat</span></div>
+<div class="stat"><small>TOTAL PEMAKAIAN</small><strong id="usageVal">0</strong><span>Satuan meter kubik (m³)</span></div>
+<div class="stat"><small>JUMLAH CATATAN</small><strong id="countVal">0</strong><span>Data tersimpan</span></div>
+</div></section>
+<section class="card">
+<h2 id="formTitle">Tambah pencatatan meteran</h2>
+<label for="date">Tanggal pencatatan</label><input id="date" type="date">
+<label for="reading">Angka meteran (m³)</label><input id="reading" type="number" inputmode="decimal" min="0" step="0.001" placeholder="Contoh: 125.500">
+<p class="note" id="formNote">Masukkan angka sesuai tampilan meteran. Catatan pertama menjadi angka awal.</p>
+<button class="primary" id="saveBtn" onclick="saveReading()">Simpan pencatatan</button>
+<button class="secondary hidden" id="cancelBtn" style="width:100%;margin-top:8px" onclick="cancelEdit()">Batal edit</button>
+</section>
+<section class="card">
+<h2>Riwayat pencatatan</h2>
+<div id="history"></div>
+</section>
+<section class="card">
+<h2>Cadangan dan data</h2>
+<div class="row">
+<button class="secondary" onclick="backup()">Cadangkan JSON</button>
+<button class="secondary" onclick="document.getElementById('restoreFile').click()">Pulihkan JSON</button>
+</div>
+<input id="restoreFile" type="file" accept=".json,application/json" class="hidden" onchange="restore(event)">
+<button class="secondary" style="width:100%;margin-top:9px" onclick="exportCSV()">Unduh laporan CSV</button>
+<p class="note">Data disimpan di HP ini. Buat cadangan secara berkala, terutama sebelum mengganti atau menghapus aplikasi.</p>
+</section>
+<footer>Meteran Air • Offline • Data tersimpan di perangkat</footer>
+</main>
+<script>
+const KEY='meteran_air_records_v1'; let records=[]; let editId=null;
+const $=id=>document.getElementById(id);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function load(){try{records=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(records))records=[]}catch(e){records=[]} records.sort((a,b)=>a.date.localeCompare(b.date)||a.created-b.created);render()}
+function persist(){localStorage.setItem(KEY,JSON.stringify(records));render()}
+function fmt(n){return Number(n).toLocaleString('id-ID',{maximumFractionDigits:3})}
+function dateFmt(s){if(!s)return '';let [y,m,d]=s.split('-');return d+'/'+m+'/'+y}
+function render(){
+ const r=[...records].sort((a,b)=>a.date.localeCompare(b.date)||a.created-b.created);
+ const first=r[0],last=r[r.length-1],usage=first&&last?Number(last.value)-Number(first.value):0;
+ $('firstVal').textContent=first?fmt(first.value)+' m³':'—';$('firstDate').textContent=first?dateFmt(first.date):'Belum dicatat';
+ $('lastVal').textContent=last?fmt(last.value)+' m³':'—';$('lastDate').textContent=last?dateFmt(last.date):'Belum dicatat';
+ $('usageVal').textContent=fmt(Math.max(0,usage));$('countVal').textContent=r.length;
+ const box=$('history'); if(!r.length){box.innerHTML='<div class="empty">Belum ada pencatatan. Masukkan angka meteran pertama di atas.</div>';return}
+ box.innerHTML=r.slice().reverse().map((x,idx)=>{
+  const originalIndex=r.findIndex(z=>z.id===x.id);
+  const prev=r[originalIndex-1];const diff=prev?Number(x.value)-Number(prev.value):null;
+  return `<div class="entry"><div><strong>${fmt(x.value)} m³</strong><small>${dateFmt(x.date)}${x.note?' • '+escapeHtml(x.note):''}</small></div><div class="right">${diff===null?'<b>Angka awal</b>':`<b>${diff>=0?'+':''}${fmt(diff)} m³</b><small> pemakaian</small>`}<div class="actions"><button class="secondary" onclick="editRecord('${x.id}')">Edit</button><button class="danger" onclick="deleteRecord('${x.id}')">Hapus</button></div></div></div>`;
+ }).join('');
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function saveReading(){
+ const date=$('date').value,value=Number($('reading').value);
+ if(!date||$('reading').value.trim()===''||!Number.isFinite(value)||value<0){alert('Isi tanggal dan angka meteran dengan benar.');return}
+ const other=records.filter(x=>x.id!==editId);
+ const ordered=[...other].sort((a,b)=>a.date.localeCompare(b.date)||a.created-b.created);
+ const before=ordered.filter(x=>x.date<=date).sort((a,b)=>a.date.localeCompare(b.date)||a.created-b.created).at(-1);
+ const after=ordered.filter(x=>x.date>date).sort((a,b)=>a.date.localeCompare(b.date)||a.created-b.created)[0];
+ if(before&&value<Number(before.value)){alert('Angka meteran tidak boleh lebih kecil dari catatan sebelumnya ('+fmt(before.value)+').');return}
+ if(after&&value>Number(after.value)){alert('Angka meteran tidak boleh lebih besar dari catatan setelah tanggal ini ('+fmt(after.value)+').');return}
+ const item={id:editId||String(Date.now())+'_'+Math.random().toString(16).slice(2),date,value,created:Date.now()};
+ if(editId){records=records.map(x=>x.id===editId?item:x)}else records.push(item);
+ editId=null;$('reading').value='';$('date').value=today();$('formTitle').textContent='Tambah pencatatan meteran';$('saveBtn').textContent='Simpan pencatatan';$('cancelBtn').classList.add('hidden');$('formNote').textContent='Masukkan angka sesuai tampilan meteran. Catatan pertama menjadi angka awal.';
+ persist();
+}
+function editRecord(id){const x=records.find(r=>r.id===id);if(!x)return;editId=id;$('date').value=x.date;$('reading').value=x.value;$('formTitle').textContent='Edit pencatatan meteran';$('saveBtn').textContent='Simpan perubahan';$('cancelBtn').classList.remove('hidden');$('formNote').textContent='Perubahan akan memperbarui riwayat dan perhitungan pemakaian.';window.scrollTo({top:0,behavior:'smooth'})}
+function cancelEdit(){editId=null;$('reading').value='';$('date').value=today();$('formTitle').textContent='Tambah pencatatan meteran';$('saveBtn').textContent='Simpan pencatatan';$('cancelBtn').classList.add('hidden')}
+function deleteRecord(id){if(!confirm('Hapus catatan meteran ini?'))return;records=records.filter(x=>x.id!==id);if(editId===id)cancelEdit();persist()}
+function download(name,data,type){const blob=new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function backup(){download('cadangan-meteran-air-'+today()+'.json',JSON.stringify({app:'Meteran Air',version:1,records},null,2),'application/json')}
+function restore(ev){const f=ev.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const obj=JSON.parse(rd.result),arr=Array.isArray(obj)?obj:obj.records;if(!Array.isArray(arr))throw Error();if(!arr.every(x=>x.date&&Number.isFinite(Number(x.value))&&Number(x.value)>=0))throw Error();if(!confirm('Pulihkan cadangan? Data yang ada akan diganti dengan isi cadangan.'))return;records=arr.map((x,i)=>({id:String(x.id||('restored_'+i)),date:String(x.date),value:Number(x.value),created:Number(x.created||Date.now()+i)}));records.sort((a,b)=>a.date.localeCompare(b.date)||a.created-b.created);persist();alert('Cadangan berhasil dipulihkan.')}catch(e){alert('File cadangan tidak valid.')}ev.target.value=''};rd.readAsText(f)}
+function exportCSV(){if(!records.length){alert('Belum ada data untuk diunduh.');return}const r=[...records].sort((a,b)=>a.date.localeCompare(b.date)||a.created-b.created);let rows=[['Tanggal','Angka meteran (m³)','Pemakaian sejak catatan sebelumnya (m³)']];r.forEach((x,i)=>rows.push([x.date,String(x.value),i?String(x.value-r[i-1].value):'0']));const csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n');download('laporan-meteran-air-'+today()+'.csv','\ufeff'+csv,'text/csv;charset=utf-8')}
+$('date').value=today();load();
+</script></body></html>
